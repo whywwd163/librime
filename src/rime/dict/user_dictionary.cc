@@ -812,6 +812,16 @@ size_t UserDictionary::LookupWords(UserDictEntryIterator* result,
   return count;
 }
 
+// 自行造词的最少字数：按 UTF-8 码点计（续字节不计）
+static size_t Utf8CodePointCount(const string& text) {
+  size_t count = 0;
+  for (unsigned char c : text) {
+    if ((c & 0xC0) != 0x80)
+      ++count;
+  }
+  return count;
+}
+
 bool UserDictionary::UpdateEntry(const DictEntry& entry, int commits) {
   return UpdateEntry(entry, commits, "");
 }
@@ -819,6 +829,9 @@ bool UserDictionary::UpdateEntry(const DictEntry& entry, int commits) {
 bool UserDictionary::UpdateEntry(const DictEntry& entry,
                                  int commits,
                                  const string& new_entry_prefix) {
+  // 自造词至少 2 个字；删除/回滚（commits < 0）不受限制
+  if (commits >= 0 && Utf8CodePointCount(entry.text) < 2)
+    return false;
   string code_str(entry.custom_code);
   if (code_str.empty()) {
     if (!TranslateCodeToString(entry.code, &code_str))

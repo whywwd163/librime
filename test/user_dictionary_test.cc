@@ -233,7 +233,7 @@ TEST_F(UserDictionaryTest, RefreshCacheAcrossInstances) {
   ASSERT_TRUE(other->Load());
 
   DictEntry entry;
-  entry.text = "泥";
+  entry.text = "泥土";
   entry.custom_code = "ni";
   ASSERT_TRUE(ud->UpdateEntry(entry, 1));
 
@@ -248,7 +248,7 @@ TEST_F(UserDictionaryTest, RefreshCacheAcrossInstances) {
     auto& iter = group.second;
     while (!iter.exhausted()) {
       auto candidate = iter.Peek();
-      if (candidate && candidate->text == "泥") {
+      if (candidate && candidate->text == "泥土") {
         found = true;
         break;
       }
@@ -280,66 +280,92 @@ TEST_F(UserDictionaryTest, ExactMatchMultipleEntries) {
 }
 
 TEST_F(UserDictionaryTest, UpdateEntryAfterLookup) {
-  AddEntry("ni", "你", 1);
+  AddEntry("ni", "你好", 1);
   ASSERT_TRUE(ud->Reload());
-  auto e = DoLookupWords("ni", "你");
+  auto e = DoLookupWords("ni", "你好");
   ASSERT_NE(nullptr, e);
   EXPECT_EQ(1, e->commit_count);
   // update via UpdateEntry
   DictEntry update;
-  update.text = "你";
+  update.text = "你好";
   update.custom_code = "ni";
   update.commit_count = 1;
   ASSERT_TRUE(ud->UpdateEntry(update, 1));
   // should reflect the update via pending_
-  auto e2 = DoLookupWords("ni", "你");
+  auto e2 = DoLookupWords("ni", "你好");
   ASSERT_NE(nullptr, e2);
   EXPECT_GE(e2->commit_count, 1);
 }
 
 TEST_F(UserDictionaryTest, AddNewEntryViaUpdateEntry) {
   DictEntry entry;
-  entry.text = "泥";
+  entry.text = "泥土";
   entry.custom_code = "ni";
   entry.commit_count = 1;
   ASSERT_TRUE(ud->UpdateEntry(entry, 1));
-  auto e = DoLookupWords("ni", "泥");
+  auto e = DoLookupWords("ni", "泥土");
   ASSERT_NE(nullptr, e);
-  EXPECT_EQ("泥", e->text);
+  EXPECT_EQ("泥土", e->text);
+}
+
+TEST_F(UserDictionaryTest, RejectSingleCharacterNewEntry) {
+  DictEntry entry;
+  entry.text = "泥";
+  entry.custom_code = "ni";
+  EXPECT_FALSE(ud->UpdateEntry(entry, 1));
+  EXPECT_FALSE(ud->UpdateEntry(entry, 0));
+  EXPECT_EQ(nullptr, DoLookupWords("ni", "泥"));
+
+  // 增补平面字符（4 字节 UTF-8）也算 1 个字
+  DictEntry astral;
+  astral.text = "𠀀";
+  astral.custom_code = "ni";
+  EXPECT_FALSE(ud->UpdateEntry(astral, 1));
 }
 
 TEST_F(UserDictionaryTest, DeleteEntry) {
-  AddEntry("shi", "是");
+  AddEntry("shi", "是否");
   ASSERT_TRUE(ud->Reload());
-  auto e = DoLookupWords("shi", "是");
+  auto e = DoLookupWords("shi", "是否");
   ASSERT_NE(nullptr, e);
   // delete
   DictEntry del;
-  del.text = "是";
+  del.text = "是否";
   del.custom_code = "shi";
   ASSERT_TRUE(ud->UpdateEntry(del, -1));
   // should not appear after delete
-  auto e2 = DoLookupWords("shi", "是");
+  auto e2 = DoLookupWords("shi", "是否");
   ASSERT_EQ(nullptr, e2);
 }
 
-TEST_F(UserDictionaryTest, DeleteThenRevive) {
-  AddEntry("bu", "不");
+TEST_F(UserDictionaryTest, AllowDeletingSingleCharacterEntry) {
+  AddEntry("ni", "泥", 1);
   ASSERT_TRUE(ud->Reload());
-  auto e = DoLookupWords("bu", "不");
+  ASSERT_NE(nullptr, DoLookupWords("ni", "泥"));
+  DictEntry del;
+  del.text = "泥";
+  del.custom_code = "ni";
+  EXPECT_TRUE(ud->UpdateEntry(del, -1));
+  EXPECT_EQ(nullptr, DoLookupWords("ni", "泥"));
+}
+
+TEST_F(UserDictionaryTest, DeleteThenRevive) {
+  AddEntry("bu", "不要");
+  ASSERT_TRUE(ud->Reload());
+  auto e = DoLookupWords("bu", "不要");
   ASSERT_NE(nullptr, e);
   DictEntry del;
-  del.text = "不";
+  del.text = "不要";
   del.custom_code = "bu";
   ASSERT_TRUE(ud->UpdateEntry(del, -1));
   // revive
   DictEntry revive;
-  revive.text = "不";
+  revive.text = "不要";
   revive.custom_code = "bu";
   ASSERT_TRUE(ud->UpdateEntry(revive, 1));
-  auto e2 = DoLookupWords("bu", "不");
+  auto e2 = DoLookupWords("bu", "不要");
   ASSERT_NE(nullptr, e2);
-  EXPECT_EQ("不", e2->text);
+  EXPECT_EQ("不要", e2->text);
 }
 
 TEST_F(UserDictionaryTest, PredictiveLookup) {
@@ -438,9 +464,9 @@ TEST_F(UserDictionaryTest, DeleteFromAnotherInstanceInvalidatesCache) {
 }
 
 TEST_F(UserDictionaryTest, UpdateEntryRoundTrip) {
-  AddEntry("ren", "人");
+  AddEntry("ren", "人民");
   ASSERT_TRUE(ud->Reload());
-  auto e = DoLookupWords("ren", "人");
+  auto e = DoLookupWords("ren", "人民");
   ASSERT_NE(nullptr, e);
   DictEntry update;
   update.text = e->text;
